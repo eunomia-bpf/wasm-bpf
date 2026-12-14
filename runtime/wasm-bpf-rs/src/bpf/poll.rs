@@ -54,7 +54,7 @@ pub fn wasm_bpf_buffer_poll(
             return -1;
         }
     };
-    let object = object_rc.read().unwrap();
+    let object = object_rc.borrow();
     let map = if let Some(map) = object.maps_iter().find(|v| v.fd() == fd) {
         map
     } else {

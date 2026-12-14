@@ -4,8 +4,10 @@
 //! All rights reserved.
 //!
 use std::{
+    cell::{Ref, RefCell, RefMut},
     collections::HashMap,
     fs::File,
+    rc::Rc,
     sync::{mpsc, Arc, RwLock},
 };
 
@@ -60,25 +62,26 @@ pub struct PollBuffer {
 }
 /// A `Program`, holding a bpf Object and a poller
 pub struct WrapperObject {
-    // Put Object in an Arc<RwLock<T>> to avoid holding a reference to WrapperObject
+    // Put Object in an Rc<RefCell<T>> to avoid holding a reference to WrapperObject.
+    // libbpf-rs's Object is neither Send nor Sync, so an Arc would add nothing.
     /// The ebpf Object
-    pub object: Arc<RwLock<Object>>,
+    pub object: Rc<RefCell<Object>>,
     /// The poller; It will be set when the first time to call the sampling function
     pub poll_buffer: Option<PollBuffer>,
 }
 
 impl WrapperObject {
     /// Get a reference pointer to the EbpfObject
-    pub fn get_object_rc(&self) -> Arc<RwLock<Object>> {
+    pub fn get_object_rc(&self) -> Rc<RefCell<Object>> {
         self.object.clone()
     }
     /// Get a reference to the Object
-    pub fn get_object(&self) -> std::sync::RwLockReadGuard<'_, Object> {
-        self.object.read().unwrap()
+    pub fn get_object(&self) -> Ref<'_, Object> {
+        self.object.borrow()
     }
     /// Get a mutable reference to the Object
-    pub fn get_object_mut(&self) -> std::sync::RwLockWriteGuard<'_, Object> {
-        self.object.write().unwrap()
+    pub fn get_object_mut(&self) -> RefMut<'_, Object> {
+        self.object.borrow_mut()
     }
 }
 
