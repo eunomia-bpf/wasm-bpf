@@ -177,6 +177,15 @@ This would invoke the following steps:
 
   No serialization overhead is required for the ring buffer polling. The `bpf_buffer__poll` API will call the `handle_event` function to process the event data in the ring buffer.
 
+  If the program only needs to react to events, `bpf_buffer__run_event_loop` runs this loop for you, so the handler is the only code to write (see the [execve](../execve/execve.c) example):
+
+    ```c
+    return bpf_buffer__run_event_loop(skel->maps.rb, handle_event, NULL,
+                                      100 /* timeout, ms */, &exiting);
+    ```
+
+  It returns 0 once `exiting` is true (checked after every poll, so the handler can set it), or the first negative poll result; pass `NULL` instead of `&exiting` to poll until a poll fails.
+
   The runtime is build on the top of libbpf [CO-RE](https://facebookmicrosites.github.io/bpf/blog/2020/02/19/bpf-portability-and-co-re.html)(Compile Once – Run Everywhere) API to load bpf object into the kernel, so a wasm-bpf program will not rely on the kernel version where it's built, and can be run on any kernel version with BPF CO-RE support.
 
   The size of `bootstrap.wasm` would be only `~90K`. It would be very easy to distributed over the network and can dynamically deploy, load and run on another machine in less than `100ms`. No `kernel header`, `LLVM`, `clang` dependency is required at the runtime, and don't need to do the heavy compilation work!

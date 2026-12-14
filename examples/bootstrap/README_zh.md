@@ -164,6 +164,15 @@ while (!exiting) {
 
 环形缓冲区轮询不需要序列化开销。bpf_buffer__poll API 将调用 handle_event 函数来处理环形缓冲区中的事件数据。
 
+如果程序只需要响应事件，可以用 `bpf_buffer__run_event_loop` 代替手写的轮询循环，只写事件处理函数即可（参见 [execve](../execve/execve.c) 示例）：
+
+```c
+return bpf_buffer__run_event_loop(skel->maps.rb, handle_event, NULL,
+                                  100 /* timeout, ms */, &exiting);
+```
+
+当 `exiting` 为真时（每次轮询后检查，因此处理函数可以设置它）返回 0，否则返回第一个为负的轮询结果；传入 `NULL` 代替 `&exiting` 则一直轮询，直到轮询失败。
+
 运行时基于 libbpf CO-RE（编译一次-随处运行）API，用于将 bpf 对象加载到内核中，因此 wasm-bpf 程序不受它编译的内核版本的影响，可以在任何支持 BPF CO-RE 的内核版本上运行。
 
 bootstrap.wasm 的大小仅为 ~90K，很容易通过网络分发，并可以在不到 100ms 的时间内在另一台机器上动态部署、加载和运行。运行时不需要内核头文件、LLVM、clang 依赖关系，也不需要做重量级的编译工作！
