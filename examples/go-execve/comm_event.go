@@ -20,14 +20,18 @@ func (s *comm_event) FromBytes(b []byte) error {
 		return fmt.Errorf("comm_event: expected 372 bytes, got %d", len(b))
 	}
 	s.Pid = int32(binary.LittleEndian.Uint32(b[0:]))
-	if v, err := bindgenCString(b[4:20]); err != nil {
-		return fmt.Errorf("comm_event.parent_proc: %w", err)
-	} else {
+	{
+		v, err := bindgenCString(b[4:20])
+		if err != nil {
+			return fmt.Errorf("comm_event.parent_proc: %w", err)
+		}
 		s.ParentProc = v
 	}
-	if v, err := bindgenCString(b[20:372]); err != nil {
-		return fmt.Errorf("comm_event.command: %w", err)
-	} else {
+	{
+		v, err := bindgenCString(b[20:372])
+		if err != nil {
+			return fmt.Errorf("comm_event.command: %w", err)
+		}
 		s.Command = v
 	}
 	return nil
