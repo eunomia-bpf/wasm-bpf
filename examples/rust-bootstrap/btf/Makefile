@@ -1,10 +1,12 @@
 export PATH := $(HOME)/.cargo/bin:$(PATH)
 
+# struct event: rust-struct-bindgen reads this object's BTF at compile time
+event-def.bpf.o: event-def.c ../bootstrap.h
+	clang -target bpf -g -c event-def.c -o $@
+
+# host functions for the `wasmtime` feature (wit-bindgen)
 generate: install-deps import.wit
-	clang -target bpf -g event-def.c -c -o event.def.o
-	cargo install btf2wit
-	btf2wit event.def.o -o event-def.wit --world-name event-def
-	cp *.wit ../wit/
+	cp import.wit ../wit/
 
 install-deps:
 	cargo install btf2wit

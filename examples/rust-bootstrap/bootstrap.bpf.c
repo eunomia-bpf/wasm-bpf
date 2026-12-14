@@ -48,6 +48,8 @@ int handle_exec(struct trace_event_raw_sched_process_exec* ctx) {
     task = (struct task_struct*)bpf_get_current_task();
 
     e->exit_event = false;
+    /* char arrays are read back as C strings: terminate the unused one */
+    e->pad0[0] = 0;
     e->pid = pid;
     e->ppid = BPF_CORE_READ(task, real_parent, tgid);
     bpf_get_current_comm(&e->comm, sizeof(e->comm));
@@ -98,6 +100,9 @@ int handle_exit(struct trace_event_raw_sched_process_template* ctx) {
     task = (struct task_struct*)bpf_get_current_task();
 
     e->exit_event = true;
+    /* char arrays are read back as C strings: terminate the unused ones */
+    e->pad0[0] = 0;
+    e->filename[0] = 0;
     e->duration_ns = duration_ns;
     e->pid = pid;
     e->ppid = BPF_CORE_READ(task, real_parent, tgid);

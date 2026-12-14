@@ -9,6 +9,8 @@ edition = "2021"
 wasm-bpf-binding = { path = "../../wasm-sdk/rust/wasm-bpf-binding/wasm-bpf-binding" }
 
 wit-bindgen = { git = "https://github.com/bytecodealliance/wit-bindgen", rev = "0fb4018" }
+# generates the `event` binding in src/main.rs from btf/event-def.bpf.o
+rust-struct-bindgen-proc-macro = { git = "https://github.com/eunomia-bpf/rust-struct-bindgen", rev = "b0870d552fab9376579bf7dae2f24ef242692b87" }
 # [patch.crates-io]
 # wit-component = {git = "https://github.com/bytecodealliance/wasm-tools", version = "0.5.0", rev = "9640d187a73a516c42b532cf2a10ba5403df5946"}
 # wit-parser = {git = "https://github.com/bytecodealliance/wasm-tools", version = "0.5.0", rev = "9640d187a73a516c42b532cf2a10ba5403df5946"}

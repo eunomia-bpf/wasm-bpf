@@ -3,7 +3,7 @@
 mod wit_binding {
     wit_bindgen::generate!("import");
 }
-use std::{ffi::CStr, slice};
+use std::slice;
 #[cfg(not(feature = "wasmtime"))]
 use wasm_bpf_binding::binding as binding;
 #[cfg(feature = "wasmtime")]
@@ -61,56 +61,38 @@ fn main(_env_json: u32, _str_len: i32) -> i32 {
     }
 }
 
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-struct Event {
-    pid: i32,
-    ppid: i32,
-    exit_code: u32,
-    __pad0: [u8; 4],
-    duration_ns: u64,
-    comm: [u8; 16],
-    filename: [u8; 127],
-    exit_event: u8,
+/// `struct event` from `bootstrap.h`, generated from the BTF of
+/// `btf/event-def.bpf.o` by rust-struct-bindgen: `event::from_bytes` reads the
+/// packed C layout, and the `char` arrays come back as `String`s.
+mod binding_event {
+    rust_struct_bindgen_proc_macro::btf_struct_bindgen_with_elf!("btf/event-def.bpf.o");
 }
+use binding_event::event as Event;
 
 /// handle ring buffer events
-extern "C" fn handle_event(_ctx: u32, data: u32, _data_sz: u32) -> i32{
-    let event_slice = unsafe { slice::from_raw_parts(data as *const Event, 1) };
-    let event = &event_slice[0];
-    let pid = event.pid;
-    let ppid = event.ppid;
-    let exit_code = event.exit_code;
-    if event.exit_event == 1 {
+extern "C" fn handle_event(_ctx: u32, data: u32, data_sz: u32) -> i32 {
+    let bytes = unsafe { slice::from_raw_parts(data as *const u8, data_sz as usize) };
+    let event = match Event::from_bytes(bytes) {
+        Ok(event) => event,
+        Err(err) => {
+            eprintln!("Failed to decode event: {}", err);
+            return 0;
+        }
+    };
+    if event.f_exit_event == 1 {
         print!(
             "{:<8} {:<5} {:<16} {:<7} {:<7} [{}]",
-            "TIME",
-            "EXIT",
-            unsafe { CStr::from_ptr(event.comm.as_ptr() as *const i8) }
-                .to_str()
-                .unwrap(),
-            pid,
-            ppid,
-            exit_code
+            "TIME", "EXIT", event.f_comm, event.f_pid, event.f_ppid, event.f_exit_code
         );
-        if event.duration_ns != 0 {
-            print!(" ({}ms)", event.duration_ns / 1000000);
+        if event.f_duration_ns != 0 {
+            print!(" ({}ms)", event.f_duration_ns / 1000000);
         }
         println!();
     } else {
         println!(
             "{:<8} {:<5} {:<16} {:<7} {:<7} {}",
-            "TIME",
-            "EXEC",
-            unsafe { CStr::from_ptr(event.comm.as_ptr() as *const i8) }
-                .to_str()
-                .unwrap(),
-            pid,
-            ppid,
-            unsafe { CStr::from_ptr(event.filename.as_ptr() as *const i8) }
-                .to_str()
-                .unwrap()
+            "TIME", "EXEC", event.f_comm, event.f_pid, event.f_ppid, event.f_filename
         );
     }
-    return 0;
+    0
 }
