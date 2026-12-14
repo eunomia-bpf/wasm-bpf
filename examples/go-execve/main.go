@@ -27,21 +27,15 @@ var obj []byte
 
 //export go-callback
 func callback(ctx, data, size uint32) uint32 {
-	/*
-	   #define COMM_SIZE 352
-	   struct comm_event {
-	       int pid;
-	       char parent_proc[16];
-	       char command[COMM_SIZE];
-	   };
-	*/
-	ptr := (unsafe.Pointer(uintptr(data)))
-	pid := (unsafe.Slice((*int32)(ptr), 1))[0]
-	byte_arr := unsafe.Slice((*byte)(ptr), size)
-	parent_proc := string(byte_arr[4 : 4+16])
-	command := string(byte_arr[4+16 : 4+16+352])
-
-	fmt.Printf("[%d] %s -> %s\n", pid, parent_proc, command)
+	// comm_event is generated from struct comm_event in execve.h by
+	// `make bindings` (see comm_event.go).
+	var event comm_event
+	record := unsafe.Slice((*byte)(unsafe.Pointer(uintptr(data))), size)
+	if err := event.FromBytes(record); err != nil {
+		fmt.Printf("bad comm_event record: %v\n", err)
+		return 0
+	}
+	fmt.Printf("[%d] %s -> %s\n", event.Pid, event.ParentProc, event.Command)
 	return 0
 }
 

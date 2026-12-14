@@ -1,3 +1,6 @@
+// The Go toolchain skips this file: it is built by clang, not by TinyGo.
+//go:build ignore
+
 #include "execve.h"
 #include "vmlinux.h"
 #include <bpf/bpf_helpers.h>
@@ -47,6 +50,9 @@ int sys_enter_execve(struct execve_args* ctx) {
     if (start < end) {
         comm.command[start] = 0;
     }
+    // the decoder reads command as a zero-terminated string, also when the
+    // arguments fill the whole array
+    comm.command[COMM_SIZE - 1] = 0;
 
     bpf_printk("pid: %d, proc: %s, execve:  %s", comm.pid, comm.parent_proc,
                comm.command);

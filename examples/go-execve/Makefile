@@ -46,8 +46,16 @@ clean:
 $(BPFTOOL):
 	cd $(BPFTOOL_SRC) && make
 
-$(APP).wasm: main.go $(APP).bpf.o
-	$(TINYGO) build -target wasi -o $@ $<
+$(APP).wasm: main.go comm_event.go $(APP).bpf.o
+	$(TINYGO) build -target wasi -o $@ .
+
+# Regenerate comm_event.go from struct comm_event in execve.h. Needs
+# rust-struct-bindgen-cli (https://github.com/eunomia-bpf/rust-struct-bindgen).
+RUST_STRUCT_BINDGEN ?= rust-struct-bindgen-cli
+.PHONY: bindings
+bindings:
+	clang -target bpf -g -c event-def.c -o event-def.o
+	$(RUST_STRUCT_BINDGEN) --lang go --go-package main event-def.o -o comm_event.go
 
 TEST_TIME := 3
 .PHONY: test
