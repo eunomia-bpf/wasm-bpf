@@ -35,16 +35,19 @@ all: build
 .PHONY: clean
 clean:
 	cargo clean
-	rm -rf *.o *.json *.wasm *.skel.h
+	rm -rf *.o *.json *.wasm *.skel.h btf/*.o
 
 # Build BPF code
 %.bpf.o: %.bpf.c $(wildcard %.h) $(VMLINUX)
 	clang -g -O2 -target bpf -D__TARGET_ARCH_$(ARCH) $(INCLUDES) $(CLANG_BPF_SYS_INCLUDES) -c $(filter %.c,$^) -o $@
 	llvm-strip -g $@ # strip useless DWARF info
-	$(MAKE) -C btf
+
+# BTF of struct event, read by rust-struct-bindgen when src/main.rs is compiled
+btf/event-def.bpf.o: btf/event-def.c $(APP).h
+	$(MAKE) -C btf event-def.bpf.o
 
 .PHONY: build
-build: $(APP).bpf.o
+build: $(APP).bpf.o btf/event-def.bpf.o
 	rustup target add $(WASI_RUST_TARGET)
 	cargo build --target $(WASI_RUST_TARGET) --release
 	cp target/$(WASI_RUST_TARGET)/release/rust-bootstrap.wasm rust-bootstrap.wasm

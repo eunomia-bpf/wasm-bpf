@@ -40,67 +40,40 @@ wit-parser = {git = "https://github.com/bytecodealliance/wasm-tools", version = 
 This package supports generating bindings for rust guest program with wit files. You don't have to run `wit-bindgen` manually.
 
 
-### Generate `wit` filee using `btf2wit`
+### Generate the event struct binding with `rust-struct-bindgen`
 
-- Due to the restrictions on identifiers of WIT, you may encounter a lot of issues converting btf to wit.
-- `wit-bindgen` generates strange import symbols for function whose name contains `-` (e.g, `wasm-bpf-load-object` will have an import name `wasm-bpf-load-object` but with name ``wasm_bpf_load_object``  exposed to the guest)
+The ring buffer carries `struct event` from [bootstrap.h](bootstrap.h). Instead of writing a `#[repr(C, packed)]` copy of it by hand, the example generates the Rust binding from the struct's BTF with [rust-struct-bindgen](https://github.com/eunomia-bpf/rust-struct-bindgen), so the Rust side always follows the C header.
 
-```sh
-cd btf
-clang -target bpf -g event-def.c -c -o event.def.o
-btf2wit event.def.o -o event-def.wit
-cp *.wit ../wit/
-```
+1. Compile a small C file that references the struct, with BTF (`btf/event-def.c` is just `#include "../bootstrap.h"` and `struct event* ptr;`):
 
-You can download the `btf2wit` tool using `cargo install btf2wit`.
+    ```sh
+    clang -target bpf -g -c btf/event-def.c -o btf/event-def.bpf.o
+    ```
 
-### Put `wit` files under the `/wit` directory adjenct to `Cargo.toml`
+    `make` does this for you (`make -C btf event-def.bpf.o`).
 
-Directory tree should be like:
-```
-Cargo.toml
-src
-| - main.rs
-wit
-| - host.wit
-| - xxx.wit
+2. Add the proc-macro crate as a dependency:
 
-....
-```
+    ```toml
+    rust-struct-bindgen-proc-macro = { git = "https://github.com/eunomia-bpf/rust-struct-bindgen", rev = "b0870d552fab9376579bf7dae2f24ef242692b87" }
+    ```
 
-`wit-bindgen-guest-rust` will generate bindings for each file in the `wit` directory. For example, a wit file:
+3. Generate the binding at compile time. The path is relative to the directory of `Cargo.toml`:
 
-```wit
-default world host {
-    record event {
-         pid: s32,
-        ppid: s32,
-        exit-code: u32,
-        --pad0: list<s8>,
-        duration-ns: u64,
-        comm: list<s8>,
-        filename: list<s8>,
-        exit-event: s8,
+    ```rust
+    mod binding_event {
+        rust_struct_bindgen_proc_macro::btf_struct_bindgen_with_elf!("btf/event-def.bpf.o");
     }
-}
-```
+    use binding_event::event as Event;
+    ```
 
-will be converted to:
+The generated `event` type has one public field per C field, prefixed with `f_` (`f_pid`, `f_comm`, ...), plus `event::from_bytes(&[u8])` and `event.to_bytes()`, which follow the C layout (including `packed`) recorded in BTF. `char` arrays are read as zero-terminated strings and come back as `String`, so the BPF program must leave a `0` in every `char` array it sends, including padding such as `pad0` (see [bootstrap.bpf.c](bootstrap.bpf.c)).
 
-```rust
-#[repr(C, packed)]
-#[derive(Debug, Copy, Clone)]
-struct Event {
-    pid: i32,
-    ppid: i32,
-    exit_code: u32,
-    __pad0: [u8; 4],
-    duration_ns: u64,
-    comm: [u8; 16],
-    filename: [u8; 127],
-    exit_event: u8,
-}
-```
+If you prefer to check the generated code in, the CLI writes the same code to a file: `rust-struct-bindgen-cli btf/event-def.bpf.o -f -o src/event.rs`.
+
+### Host function bindings for `wasmtime` (optional)
+
+The `wasmtime` feature imports the host functions through `wit-bindgen` and [wit/import.wit](wit/import.wit), which `make -C btf generate` regenerates from `btf/import.c` with `btf2wit` (`cargo install btf2wit`). The default build uses `wasm-bpf-binding` and does not need it.
 
 ### Add `#![no_main]` attribute for `main.rs` and modify the `main` function
 
@@ -161,24 +134,19 @@ polling ring buffer：
 handle the event：
 
 ```rust
-
-extern "C" fn handle_event(_ctx: u32, data: u32, _data_sz: u32) {
-    let event_slice = unsafe { slice::from_raw_parts(data as *const Event, 1) };
-    let event = &event_slice[0];
-    let pid = event.pid;
-    let ppid = event.ppid;
-    let exit_code = event.exit_code;
-    if event.exit_event == 1 {
+extern "C" fn handle_event(_ctx: u32, data: u32, data_sz: u32) -> i32 {
+    let bytes = unsafe { slice::from_raw_parts(data as *const u8, data_sz as usize) };
+    let event = match Event::from_bytes(bytes) {
+        Ok(event) => event,
+        Err(err) => {
+            eprintln!("Failed to decode event: {}", err);
+            return 0;
+        }
+    };
+    if event.f_exit_event == 1 {
         print!(
             "{:<8} {:<5} {:<16} {:<7} {:<7} [{}]",
-            "TIME",
-            "EXIT",
-            unsafe { CStr::from_ptr(event.comm.as_ptr() as *const i8) }
-                .to_str()
-                .unwrap(),
-            pid,
-            ppid,
-            exit_code
+            "TIME", "EXIT", event.f_comm, event.f_pid, event.f_ppid, event.f_exit_code
         );
         ...
 }
