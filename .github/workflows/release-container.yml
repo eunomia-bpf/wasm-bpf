@@ -3,11 +3,14 @@ name: Build and public wasm-bpf docker image
 on:
   push:
     branches: "main"
+    # a release tag such as v0.2.0 also publishes :0.2.0 and :0.2
+    tags: ["v*"]
 
 jobs:
   # define job to build and publish docker image
   build-and-push-wasm-bpf-image:
-    runs-on: ubuntu-latest
+    # the Dockerfile's base must have this runner's glibc: keep both on 24.04
+    runs-on: ubuntu-24.04
     # run only when code is compiling and tests are passing
     if: "!contains(github.event.head_commit.message, '[skip ci]') && !contains(github.event.head_commit.message, '[ci skip]')"
     # steps to perform in job
@@ -40,17 +43,29 @@ jobs:
       - name: Build runtime
         run: make build-rust
 
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          # Note: tags has to be all lower-case
+          images: ghcr.io/${{ github.repository_owner }}/wasm-bpf
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
       - name: Build wasm-bpf image and push to GitHub Container Registry
-        uses: docker/build-push-action@v2
+        id: docker_build
+        uses: docker/build-push-action@v6
         if: github.repository_owner == 'eunomia-bpf'
         with:
           # relative path to the place where source code with Dockerfile is located
           context: ./
           file: ./Dockerfile
-          platforms: linux/arm64
-          # Note: tags has to be all lower-case
-          tags: |
-            ghcr.io/${{ github.repository_owner }}/wasm-bpf:latest
+          # the image copies the x86-64 binary built above
+          platforms: linux/amd64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
           push: true
 
       - name: Image digest

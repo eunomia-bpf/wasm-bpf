@@ -36,11 +36,14 @@ It also enables developers to write eBPF programs in familiar languages like `C/
 
 ### 📦 Install wasm-bpf
 
-Run the following command to install the `wasm-bpf` CLI tool:
+These are the official channels for the `wasm-bpf` CLI (the Rust runtime in [runtime/cli](runtime/cli)):
 
-```sh
-cargo install wasm-bpf 
-```
+- **crates.io**: `cargo install wasm-bpf`. The published crate is `0.2.0` (April 2023) and is older than `main`; for the current code, build from source below.
+- **From source**: clone this repository with `--recursive` and run `cargo install --path runtime/cli` (or `make build-rust`, see [docs/build.md](docs/build.md)).
+- **Container image**: `ghcr.io/eunomia-bpf/wasm-bpf` (linux/amd64). `:latest` follows `main`; a `v*` release tag also publishes `:<version>` and `:<major>.<minor>`. See [docs/build-image.md](docs/build-image.md).
+- **Nix**: `nix build .#wasm-bpf` with this repository's flake.
+
+[GitHub Releases](https://github.com/eunomia-bpf/wasm-bpf/releases) currently only hold `v0.1.0` (March 2023).
 
 ### Running a standalone Wasm-eBPF program
 
