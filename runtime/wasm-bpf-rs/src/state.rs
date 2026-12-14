@@ -9,38 +9,47 @@ use std::{
     sync::{mpsc, Arc, RwLock},
 };
 
-use libbpf_rs::{Link, Object, PerfBuffer, RingBuffer};
+use libbpf_rs::{Link, Object};
 use wasmtime::Caller;
 use wasmtime_wasi::preview1::WasiP1Ctx;
 
 use crate::handle::ProgramOperation;
 
-use ouroboros::self_referencing;
 const FIRST_OBJECT_ID: u64 = 1;
 
-/// The callback of a ringbuffer poller
-pub type RingBufferCallback = Box<dyn Fn(&[u8]) -> i32>;
-#[self_referencing(pub_extras)]
-/// A helper container to hold a RingBuffer and its calback
-pub struct RingBufferContainer {
-    /// The callback
-    pub callback_func: RingBufferCallback,
-    #[borrows(callback_func)]
-    #[covariant]
-    /// The ringbuf
-    pub ringbuf: RingBuffer<'this>,
-}
-/// The callback of a perfbuffer poller
-pub type PerfBufferSampleCallback = Box<dyn Fn(i32, &[u8])>;
-#[self_referencing(pub_extras)]
-/// A helper container to hold a perfbuffer and its callback
-pub struct PerfBufferContainer {
-    /// The callback
-    pub callback_func: PerfBufferSampleCallback,
-    #[borrows(callback_func)]
-    #[covariant]
-    /// The perfbuffer
-    pub perfbuf: PerfBuffer<'this>,
+pub use buffer_containers::*;
+
+// ouroboros reads `callback_func` only through the buffer that borrows it,
+// which the dead-code lint can't see.
+#[allow(dead_code)]
+mod buffer_containers {
+    use libbpf_rs::{PerfBuffer, RingBuffer};
+    use ouroboros::self_referencing;
+
+    /// The callback of a ringbuffer poller
+    pub type RingBufferCallback = Box<dyn Fn(&[u8]) -> i32>;
+    #[self_referencing(pub_extras)]
+    /// A helper container to hold a RingBuffer and its calback
+    pub struct RingBufferContainer {
+        /// The callback
+        pub callback_func: RingBufferCallback,
+        #[borrows(callback_func)]
+        #[covariant]
+        /// The ringbuf
+        pub ringbuf: RingBuffer<'this>,
+    }
+    /// The callback of a perfbuffer poller
+    pub type PerfBufferSampleCallback = Box<dyn Fn(i32, &[u8])>;
+    #[self_referencing(pub_extras)]
+    /// A helper container to hold a perfbuffer and its callback
+    pub struct PerfBufferContainer {
+        /// The callback
+        pub callback_func: PerfBufferSampleCallback,
+        #[borrows(callback_func)]
+        #[covariant]
+        /// The perfbuffer
+        pub perfbuf: PerfBuffer<'this>,
+    }
 }
 /// The enum to hold two kinds of poller
 pub enum PollBufferImpl {
